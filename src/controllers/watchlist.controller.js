@@ -35,9 +35,7 @@ const addToWatchlist = async (req, res) => {
 
   res.status(201).json({
     status: "success",
-    data: {
-      watchlistItem,
-    },
+    data: watchlistItem,
   });
 };
 
@@ -93,7 +91,7 @@ const updateWatchlistItem = async (req, res) => {
 
   res.status(200).json({
     status: "success",
-    data: { watchlistItem: updatedItem },
+    data: updatedItem,
   });
 };
 
