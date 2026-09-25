@@ -1,8 +1,6 @@
-import { json } from "express";
 import { prisma } from "../config/db";
 import bcryptjs from "bcryptjs";
-import { generateToken } from "../utils/generateToken";
-import ErrorHandler from "../utils/error";
+import { generateRefreshToken, generateToken } from "../utils/generateToken";
 
 const register = async (req, res, next) => {
   const { userName, email, password } = req.body;
@@ -13,7 +11,6 @@ const register = async (req, res, next) => {
 
   if (userExist) {
     return res.status(400).json({ error: "User already exist" });
-    // return next(new ErrorHandler("User already exist", 400));
   }
 
   // Hash Password
@@ -30,7 +27,8 @@ const register = async (req, res, next) => {
     },
   });
 
-  const token = await generateToken(userExist.id, res);
+  const token = await generateToken(user.id, res);
+  const refreshToken = await generateRefreshToken(user.id, res);
 
   res.status(201).json({
     status: "success",
@@ -41,6 +39,7 @@ const register = async (req, res, next) => {
         userName: user.userName,
       },
       token,
+      refreshToken,
     },
   });
 };
@@ -64,6 +63,7 @@ const login = async (req, res) => {
   }
 
   const token = await generateToken(user.id, res);
+  const refreshToken = await generateRefreshToken(user.id, res);
 
   res.status(201).json({
     status: "success",
@@ -74,12 +74,17 @@ const login = async (req, res) => {
         userName: user.userName,
       },
       token,
+      refreshToken,
     },
   });
 };
 
 const logout = async (req, res) => {
-  res.cookie("jwt", "", {
+  res.cookie("accessToken", "", {
+    httpOnly: true,
+    expiresIn: new Date(0),
+  });
+  res.cookie("refreshToken", "", {
     httpOnly: true,
     expiresIn: new Date(0),
   });
@@ -98,7 +103,11 @@ const deleteUser = async (req, res) => {
       },
     });
 
-    res.cookie("jwt", "", {
+    res.cookie("accessToken", "", {
+      httpOnly: true,
+      expiresIn: new Date(0),
+    });
+    res.cookie("refreshToken", "", {
       httpOnly: true,
       expiresIn: new Date(0),
     });
