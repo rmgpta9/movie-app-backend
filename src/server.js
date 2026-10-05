@@ -9,6 +9,7 @@ import watchlistRoutes from "./routes/watchlist.route.js";
 import { disconnectMongo, mongoDb } from "./config/mongoDb.js";
 import { connectDB, disconnectDB } from "./config/db.js";
 import { errorMiddleware } from "./middleware/error.middleware.js";
+import cookieParser from "cookie-parser";
 
 config(); // Load environment variables from .env file
 connectDB(); // Neon db with prisma
@@ -22,9 +23,10 @@ const PORT = process.env.PORT || 3000;
 app.use(
   cors({
     origin: process.env.CORS_ORIGIN,
-    credential: true,
+    credentials: true,
   }),
 );
+app.use(cookieParser());
 app.use(express.json({ limit: "16kb" }));
 app.use(express.urlencoded({ extended: true, limit: "16kb" }));
 app.use(express.static("public"));

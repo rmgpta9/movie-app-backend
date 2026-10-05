@@ -11,6 +11,7 @@ const validateRequest = (schema) => {
       // return res.status(400).json({ message: error });
     }
 
+    req.body = result.data;
     next();
   };
 };
