@@ -9,5 +9,3 @@ node_modules/
 .windsurf
 
 /src/generated/prisma
-
-/src/generated/prisma

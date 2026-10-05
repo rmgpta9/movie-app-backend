@@ -1,27 +1,41 @@
 import express from "express";
 import { config } from "dotenv";
+import cors from "cors";
 
 import movieRoutes from "./routes/movie.route.js";
 import authRoutes from "./routes/auth.route.js";
 import watchlistRoutes from "./routes/watchlist.route.js";
 
+import { disconnectMongo, mongoDb } from "./config/mongoDb.js";
 import { connectDB, disconnectDB } from "./config/db.js";
 import { errorMiddleware } from "./middleware/error.middleware.js";
 
 config(); // Load environment variables from .env file
-connectDB();
+connectDB(); // Neon db with prisma
+mongoDb(); // MongoDB
 
 const app = express();
 
 const PORT = process.env.PORT || 3000;
+
+// Middlewares
+app.use(
+  cors({
+    origin: process.env.CORS_ORIGIN,
+    credential: true,
+  }),
+);
+app.use(express.json({ limit: "16kb" }));
+app.use(express.urlencoded({ extended: true, limit: "16kb" }));
+app.use(express.static("public"));
+
+// Use the movie routes for the /movies endpoint
+
 app.use((req, res, next) => {
   console.log("REQUEST:", req.method, req.originalUrl);
   next();
 });
-// Middleware to parse JSON requests
-app.use(express.json());
 
-// Use the movie routes for the /movies endpoint
 app.get("/", (req, res) => {
   res.send("True");
 });
@@ -43,7 +57,7 @@ process.on("unhandledRejection", (reason, promise) => {
   console.error("Unhandled Rejection at:", promise, "reason:", reason);
 
   server.close(async () => {
-    disconnectDB();
+    await Promise.all([disconnectDB(), disconnectMongo()]);
     process.exit(1); // Exit the process with an error code
   });
 });
@@ -52,7 +66,7 @@ process.on("uncaughtException", (reason, promise) => {
   console.error("Unhandled Exception at:", promise, "reason:", reason);
 
   server.close(async () => {
-    disconnectDB();
+    await Promise.all([disconnectDB(), disconnectMongo()]);
     process.exit(1); // Exit the process with an error code
   });
 });
@@ -61,7 +75,7 @@ process.on("SIGTERM", (reason, promise) => {
   console.error("SIGTERM recieved. Shutting down, reason:", reason);
 
   server.close(async () => {
-    disconnectDB();
+    await Promise.all([disconnectDB(), disconnectMongo()]);
     process.exit(0); // Exit the process with an error code
   });
 });

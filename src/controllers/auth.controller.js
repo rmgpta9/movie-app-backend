@@ -1,34 +1,67 @@
-import { prisma } from "../config/db";
+import jwt from "jsonwebtoken";
 import bcryptjs from "bcryptjs";
-import { generateRefreshToken, generateToken } from "../utils/generateToken";
+
+import { generateAccessRefreshTokens } from "../utils/generateToken";
+import { uploadToCloudinary } from "../utils/cloudinary";
+import ApiResponse from "../utils/apiResponse";
+import { User } from "../models/user.model";
+import ApiError from "../utils/apiError";
+import { prisma } from "../config/db";
 
 const register = async (req, res, next) => {
   const { userName, email, password } = req.body;
 
-  const userExist = await prisma.user.findUnique({
-    where: { email: email },
-  });
+  // return;
+
+  // const userExist = await prisma.user.findUnique({
+  //   where: { email: email },
+  // });
+
+  // ------------------------- For mongoDb ---------------------
+  const userExist = await User.findOne({ email });
+  // ------------------------------------------------------------
 
   if (userExist) {
-    return res.status(400).json({ error: "User already exist" });
+    throw new ApiError(409, "User already exist");
+
+    // we can throw error in this way also
+    // return res.status(409).json({ error: "User already exist" });
+  }
+
+  // Upload avatar
+
+  const avatarLocalPath = req.files?.avatar?.[0]?.path;
+
+  let avatar = {};
+  if (avatarLocalPath) {
+    avatar = await uploadToCloudinary(avatarLocalPath);
   }
 
   // Hash Password
   const salt = await bcryptjs.genSalt(10);
-  const hashedPassword = await bcryptjs.hashSync(password, salt);
+  const hashedPassword = await bcryptjs.hash(password, salt);
+
+  const userData = {
+    userName,
+    email,
+    password: hashedPassword,
+    avatar: avatar.url ?? "",
+  };
 
   // Create User
 
-  const user = await prisma.user.create({
-    data: {
-      userName,
-      email,
-      password: hashedPassword,
-    },
-  });
+  // const user = await prisma.user.create({ data: userData });
 
-  const token = await generateToken(user.id, res);
-  const refreshToken = await generateRefreshToken(user.id, res);
+  // ------------------------- For mongoDb ---------------------
+  const user = await User.create(userData);
+  // ------------------------------------------------------------
+
+  const userId = user._id ?? user.id;
+
+  const { accessToken, refreshToken } = await generateAccessRefreshTokens(
+    userId,
+    res,
+  );
 
   res.status(201).json({
     status: "success",
@@ -37,8 +70,9 @@ const register = async (req, res, next) => {
         id: user.id,
         email: user.email,
         userName: user.userName,
+        avatar: user.avatar,
       },
-      token,
+      accessToken,
       refreshToken,
     },
   });
@@ -46,11 +80,14 @@ const register = async (req, res, next) => {
 
 const login = async (req, res) => {
   const { email, password } = req.body;
-  console.log(" email, password", email, password);
 
-  const user = await prisma.user.findUnique({
-    where: { email: email },
-  });
+  // const user = await prisma.user.findUnique({
+  //   where: { email: email },
+  // });
+
+  // ------------------------- For mongoDb ---------------------
+  const user = await User.findOne({ email: email });
+  // ------------------------------------------------------------
 
   if (!user) {
     return res.status(401).json({ error: "Incorrect email or password!" });
@@ -61,9 +98,12 @@ const login = async (req, res) => {
   if (!verifyPassword) {
     return res.status(401).json({ error: "Incorrect email or password!" });
   }
+  const userId = user._id ?? user.id;
 
-  const token = await generateToken(user.id, res);
-  const refreshToken = await generateRefreshToken(user.id, res);
+  const { accessToken, refreshToken } = await generateAccessRefreshTokens(
+    userId,
+    res,
+  );
 
   res.status(201).json({
     status: "success",
@@ -73,21 +113,25 @@ const login = async (req, res) => {
         email: user.email,
         userName: user.userName,
       },
-      token,
+      accessToken,
       refreshToken,
     },
   });
 };
 
 const logout = async (req, res) => {
-  res.cookie("accessToken", "", {
+  const cookieOptions = {
     httpOnly: true,
-    expiresIn: new Date(0),
-  });
-  res.cookie("refreshToken", "", {
-    httpOnly: true,
-    expiresIn: new Date(0),
-  });
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "strict",
+  };
+
+  res.clearCookie("accessToken", cookieOptions);
+  res.clearCookie("refreshToken", cookieOptions);
+
+  // ------------------------- For mongoDb ---------------------
+  await User.findByIdAndUpdate(req.user._id, { refreshToken: null });
+  // ------------------------------------------------------------
 
   res.status(200).json({
     message: "Logged out successfully!",
@@ -97,20 +141,24 @@ const logout = async (req, res) => {
 
 const deleteUser = async (req, res) => {
   try {
-    await prisma.user.delete({
-      where: {
-        id: req.user.id,
-      },
-    });
+    // await prisma.user.delete({
+    //   where: {
+    //     id: req.user.id,
+    //   },
+    // });
 
-    res.cookie("accessToken", "", {
+    // ------------------------- For mongoDb ---------------------
+    await User.findByIdAndDelete(req.user._id);
+    // ------------------------------------------------------------
+
+    const cookieOptions = {
       httpOnly: true,
-      expiresIn: new Date(0),
-    });
-    res.cookie("refreshToken", "", {
-      httpOnly: true,
-      expiresIn: new Date(0),
-    });
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "strict",
+    };
+
+    res.clearCookie("accessToken", cookieOptions);
+    res.clearCookie("refreshToken", cookieOptions);
 
     res.status(200).json({
       message: "Account deleted successfully!",
@@ -126,4 +174,58 @@ const deleteUser = async (req, res) => {
   }
 };
 
-export { register, login, logout, deleteUser };
+const refreshAccessToken = async (req, res) => {
+  let newRefreshToken;
+  if (
+    req.headers.authorization &&
+    req.headers.authorization.startsWith("Bearer")
+  ) {
+    newRefreshToken = req.headers.authorization.split(" ")[1];
+  } else if (req?.cookies?.refreshToken) {
+    newRefreshToken = req.cookies.refreshToken;
+  } else {
+    newRefreshToken = req.body.refreshToken;
+  }
+
+  if (!newRefreshToken) {
+    throw new ApiError(401, "Access token is also expired!");
+  }
+
+  try {
+    const decoded = jwt.verify(newRefreshToken, process.env.JWT_REFRESH_SECRET);
+
+    // const user = await prisma.user.findUnique({
+    //   where: { id: decoded.id },
+    // });
+
+    // ------------------------- For mongoDb ---------------------
+    const user = await User.findById(decoded.id);
+    // ------------------------------------------------------------
+
+    if (!user) {
+      throw new ApiError(409, "User no longer exist!");
+    }
+
+    if (newRefreshToken !== user.refreshToken) {
+      throw new ApiError(401, "Invalid token!");
+    }
+    const userId = user._id ?? user.id;
+    const { accessToken, refreshToken } = await generateAccessRefreshTokens(
+      userId,
+      res,
+    );
+    res
+      .status(200)
+      .json(
+        new ApiResponse(
+          200,
+          { accessToken, refreshToken },
+          "Access token refreshed!",
+        ),
+      );
+  } catch (error) {
+    return res.status(401).json({ error: error.message });
+  }
+};
+
+export { register, login, logout, deleteUser, refreshAccessToken };

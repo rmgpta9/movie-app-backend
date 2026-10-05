@@ -1,37 +1,53 @@
 import { prisma } from "../config/db";
+import { Movie } from "../models/movie.model";
+import { WatchlistItem } from "../models/watchlist.model";
 
 const addToWatchlist = async (req, res) => {
   const { movieId, status, rating, notes } = req.body;
 
-  const userId = req.user.id;
+  const userId = req.user._id || req.user.id;
 
   // Verify is movie existed
-  const movie = await prisma.movie.findUnique({
-    where: { id: movieId },
-  });
+  // const movie = await prisma.movie.findUnique({
+  //   where: { id: movieId },
+  // });
+
+  // ------------------------- For mongoDb ---------------------
+  const movie = await Movie.findById(movieId);
+  // ------------------------------------------------------------
 
   if (!movie) {
     return res.status(404).json({ error: "Movie not found" });
   }
 
   // Check if already added in watchlist
-  const existedInWatchlist = await prisma.watchlistItem.findUnique({
-    where: { userId_movieId: { userId: userId, movieId: movieId } },
-  });
+  // const existedInWatchlist = await prisma.watchlistItem.findUnique({
+  //   where: { userId_movieId: { userId: userId, movieId: movieId } },
+  // });
+
+  // ------------------------- For mongoDb ---------------------
+  const existedInWatchlist = await WatchlistItem.findOne({ userId, movieId });
+  // ------------------------------------------------------------
 
   if (existedInWatchlist) {
     return res.status(400).json({ message: "Movie already in the watchlist" });
   }
 
-  const watchlistItem = await prisma.watchlistItem.create({
-    data: {
-      userId,
-      movieId,
-      status: status || "PLANNED",
-      rating,
-      notes,
-    },
-  });
+  const watchlistData = {
+    userId,
+    movieId,
+    status: status || "PLANNED",
+    rating,
+    notes,
+  };
+
+  // const watchlistItem = await prisma.watchlistItem.create({
+  //   data: watchlistData,
+  // });
+
+  // ------------------------- For mongoDb ---------------------
+  const watchlistItem = await WatchlistItem.create(watchlistData);
+  // ------------------------------------------------------------
 
   res.status(201).json({
     status: "success",
@@ -40,9 +56,15 @@ const addToWatchlist = async (req, res) => {
 };
 
 const deleteFromWatchlist = async (req, res) => {
-  const watchlistItem = await prisma.watchlistItem.findUnique({
-    where: { id: req.params.id },
-  });
+  const userId = req.user._id || req.user.id;
+  // const watchlistItem = await prisma.watchlistItem.findUnique({
+  //   where: { id: req.params.id },
+  // });
+
+  // ------------------------- For mongoDb ---------------------
+  const watchlistItem = await WatchlistItem.findById(req.params.id);
+
+  // ------------------------------------------------------------
 
   // Check if item exist in watchlist
   if (!watchlistItem) {
@@ -50,13 +72,17 @@ const deleteFromWatchlist = async (req, res) => {
   }
 
   // Validate if item belongs to the user
-  if (watchlistItem.userId !== req.user.id) {
+  if (!watchlistItem.userId.equals(userId)) {
     return res.status(403).json({ error: "Not allowed to delete this item!" });
   }
 
-  await prisma.watchlistItem.delete({
-    where: { id: req.params.id },
-  });
+  // await prisma.watchlistItem.delete({
+  //   where: { id: req.params.id },
+  // });
+
+  // ------------------------- For mongoDb ---------------------
+  await WatchlistItem.findByIdAndDelete(req.params.id);
+  // ------------------------------------------------------------
 
   res.status(200).json({
     status: "success",
@@ -66,16 +92,21 @@ const deleteFromWatchlist = async (req, res) => {
 
 const updateWatchlistItem = async (req, res) => {
   const { status, rating, notes } = req.body;
+  const userId = req.user._id || req.user.id;
 
-  const watchlistItem = await prisma.watchlistItem.findUnique({
-    where: { id: req.params.id },
-  });
+  // const watchlistItem = await prisma.watchlistItem.findUnique({
+  //   where: { id: req.params.id },
+  // });
+
+  // ------------------------- For mongoDb ---------------------
+  const watchlistItem = await WatchlistItem.findById(req.params.id);
+  // ------------------------------------------------------------
 
   if (!watchlistItem) {
     return res.status(404).json({ error: "Watchlist item not found" });
   }
 
-  if (watchlistItem.userId !== req.user.id) {
+  if (!watchlistItem.userId.equals(userId)) {
     return res.status(403).json({ error: "Not allowed to update this item!" });
   }
 
@@ -84,10 +115,18 @@ const updateWatchlistItem = async (req, res) => {
   if (rating !== undefined) updateData.rating = rating;
   if (notes !== undefined) updateData.notes = notes;
 
-  const updatedItem = await prisma.watchlistItem.update({
-    where: { id: req.params.id },
-    data: updateData,
-  });
+  // const updatedItem = await prisma.watchlistItem.update({
+  //   where: { id: req.params.id },
+  //   data: updateData,
+  // });
+
+  // ------------------------- For mongoDb ---------------------
+  const updatedItem = await WatchlistItem.findByIdAndUpdate(
+    req.params.id,
+    { $set: updateData },
+    { new: true, runValidators: true },
+  );
+  // ------------------------------------------------------------
 
   res.status(200).json({
     status: "success",

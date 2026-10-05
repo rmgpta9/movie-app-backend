@@ -1,7 +1,8 @@
 import z from "zod";
+import { databaseIdSchema } from "../utils/databaseIdSchema";
 
 const addToWatchlistSchema = z.object({
-  movieId: z.string().uuid(),
+  movieId: databaseIdSchema,
   status: z
     .enum(["PLANNED", "WATCHING", "COMPLETED", "DROPPED"], {
       error: () => ({

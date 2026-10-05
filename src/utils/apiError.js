@@ -1,5 +1,5 @@
-class ErrorHandler extends Error {
-  constructor(message, statusCode, errors, stack) {
+class ApiError extends Error {
+  constructor(statusCode = 500, message, errors = [], stack) {
     super(message); //call super class constructor error class got message
 
     this.statusCode = statusCode;
@@ -13,4 +13,4 @@ class ErrorHandler extends Error {
   }
 }
 
-export default ErrorHandler;
+export default ApiError;

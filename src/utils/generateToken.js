@@ -1,4 +1,7 @@
 import jwt from "jsonwebtoken";
+import ApiError from "./apiError";
+import { prisma } from "../config/db";
+import { User } from "../models/user.model";
 
 export const generateToken = async (userId, res) => {
   const payload = { id: userId };
@@ -30,4 +33,24 @@ export const generateRefreshToken = async (userId, res) => {
     maxAge: 20 * 24 * 60 * 60 * 1000, // 20 days
   });
   return refreshToken;
+};
+
+export const generateAccessRefreshTokens = async (userId, res) => {
+  try {
+    const accessToken = await generateToken(userId, res);
+    const refreshToken = await generateRefreshToken(userId, res);
+
+    // await prisma.user.update({
+    //   where: { id: userId },
+    //   data: { refreshToken },
+    // });
+
+    // ------------------------- For mongoDb ---------------------
+    await User.findByIdAndUpdate(userId, { refreshToken });
+    // ------------------------------------------------------------
+
+    return { accessToken, refreshToken };
+  } catch (error) {
+    throw new ApiError(500, "Error Setting tokens");
+  }
 };
