@@ -12,8 +12,6 @@ import { errorMiddleware } from "./middleware/error.middleware.js";
 import cookieParser from "cookie-parser";
 
 config(); // Load environment variables from .env file
-connectDB(); // Neon db with prisma
-mongoDb(); // MongoDB
 
 const app = express();
 
@@ -52,6 +50,8 @@ app.use(errorMiddleware);
 
 const server = app.listen(PORT, () => {
   console.log(`Server is running on port ${PORT}`);
+  connectDB(); // Neon db with prisma
+  mongoDb(); // MongoDB
 });
 
 // Handle unhandled promise rejections and uncaught exceptions

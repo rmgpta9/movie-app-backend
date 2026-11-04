@@ -1,5 +1,7 @@
 import { prisma } from "../config/db";
 import { Movie } from "../models/movie.model";
+import ApiError from "../utils/apiError";
+import ApiResponse from "../utils/apiResponse";
 
 const addToMovies = async (req, res) => {
   const { title, overview, releaseYear, genres, runtime, posterUrl } = req.body;
@@ -112,4 +114,98 @@ const deleteMovie = async (req, res) => {
   });
 };
 
-export { addToMovies, updateMovie, deleteMovie };
+const getUserMovies = async (req, res) => {
+  const userId = req.user._id ?? req.user.id;
+
+  // const movies = await prisma.movie.findMany({
+  //   where: { createdBy: userId },
+  // });
+
+  // ------------------------- For mongoDb ---------------------
+  const movies = await Movie.find({ createdBy: userId });
+  // ------------------------------------------------------------
+
+  return res.status(200).json(new ApiResponse(200, { movies }));
+};
+
+const getMovieById = async (req, res) => {
+  const id = req.params.id;
+
+  // const movie = await prisma.movie.findUnique({
+  //   where: { id: id },
+  // });
+
+  // ------------------------- For mongoDb ---------------------
+  const movie = await Movie.findById(id);
+  // ------------------------------------------------------------
+
+  if (!movie) {
+    throw new ApiError(404, "Movie not found");
+  }
+
+  return res.status(200).json(new ApiResponse(200, { movie }));
+};
+
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const getMovies = async (req, res) => {
+  const { page, limit, search, genre, sort } = req.validated.query;
+
+  const sortField = sort.replace(/^-/, "");
+  const sortOrder = sort.startsWith("-") ? -1 : 1;
+
+  // const where = {
+  //   ...(search && { title: { contains: search, mode: "insensitive" } }),
+  //   ...(genre && { genres: { has: genre } }),
+  // };
+  // const [movies, totalDocs] = await prisma.$transaction([
+  //   prisma.movie.findMany({
+  //     where,
+  //     orderBy: [{ [sortField]: sortOrder === -1 ? "desc" : "asc" }, { id: "asc" }],
+  //     skip: (page - 1) * limit,
+  //     take: limit,
+  //   }),
+  //   prisma.movie.count({ where }),
+  // ]);
+
+  // ------------------------- For mongoDb ---------------------
+  const match = {};
+  if (search) {
+    match.title = { $regex: escapeRegex(search), $options: "i" };
+  }
+  if (genre) {
+    match.genres = { $regex: `^${escapeRegex(genre)}$`, $options: "i" };
+  }
+
+  const aggregate = Movie.aggregate([
+    { $match: match },
+    // _id as tie-breaker so pages stay stable when sort values are equal
+    { $sort: { [sortField]: sortOrder, _id: 1 } },
+  ]);
+
+  const result = await Movie.aggregatePaginate(aggregate, { page, limit });
+  // ------------------------------------------------------------
+
+  return res.status(200).json(
+    new ApiResponse(200, {
+      movies: result.docs,
+      pagination: {
+        totalDocs: result.totalDocs,
+        totalPages: result.totalPages,
+        page: result.page,
+        limit: result.limit,
+        hasNextPage: result.hasNextPage,
+        hasPrevPage: result.hasPrevPage,
+      },
+    }),
+  );
+};
+
+export {
+  addToMovies,
+  updateMovie,
+  deleteMovie,
+  getUserMovies,
+  getMovieById,
+  getMovies,
+};

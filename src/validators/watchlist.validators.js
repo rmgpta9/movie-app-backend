@@ -19,4 +19,7 @@ const addToWatchlistSchema = z.object({
   notes: z.string().optional(),
 });
 
-export { addToWatchlistSchema };
+// Same fields as add (all optional already), but movieId can't be changed
+const updateWatchlistSchema = addToWatchlistSchema.omit({ movieId: true });
+
+export { addToWatchlistSchema, updateWatchlistSchema };

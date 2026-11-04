@@ -1,6 +1,7 @@
 import { prisma } from "../config/db";
 import { Movie } from "../models/movie.model";
 import { WatchlistItem } from "../models/watchlist.model";
+import ApiResponse from "../utils/apiResponse";
 
 const addToWatchlist = async (req, res) => {
   const { movieId, status, rating, notes } = req.body;
@@ -134,4 +135,26 @@ const updateWatchlistItem = async (req, res) => {
   });
 };
 
-export { addToWatchlist, deleteFromWatchlist, updateWatchlistItem };
+const getUserWatchList = async (req, res) => {
+  const userId = req.user._id || req.user.id;
+
+  // const watchlistItems = await prisma.watchlistItem.findMany({
+  //   where: { userId: userId },
+  //   include: { movie: true },
+  // });
+
+  // ------------------------- For mongoDb ---------------------
+  const watchlistItems = await WatchlistItem.find({ userId: userId }).populate(
+    "movieId",
+  );
+  // ------------------------------------------------------------
+
+  return res.status(200).json(new ApiResponse(200, { watchlistItems }));
+};
+
+export {
+  addToWatchlist,
+  deleteFromWatchlist,
+  updateWatchlistItem,
+  getUserWatchList,
+};

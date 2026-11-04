@@ -8,7 +8,21 @@ import { User } from "../models/user.model";
 import ApiError from "../utils/apiError";
 import { prisma } from "../config/db";
 
-const register = async (req, res, next) => {
+const getUserData = async (req, res) => {
+  const userId = req.user._id ?? req.user.id;
+
+  // const user = await prisma.user.findUnique({
+  //   where: { id: userId },
+  // });
+
+  // ------------------------- For mongoDb ---------------------
+  const user = await User.findById(userId).select("-password");
+  // ------------------------------------------------------------
+
+  return res.status(200).json(new ApiResponse(200, { user }));
+};
+
+const register = async (req, res) => {
   const { userName, email, password } = req.body;
 
   // return;
@@ -228,4 +242,4 @@ const refreshAccessToken = async (req, res) => {
   }
 };
 
-export { register, login, logout, deleteUser, refreshAccessToken };
+export { register, login, logout, deleteUser, refreshAccessToken, getUserData };

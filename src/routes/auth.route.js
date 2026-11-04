@@ -1,6 +1,7 @@
 import express from "express";
 import {
   deleteUser,
+  getUserData,
   login,
   logout,
   refreshAccessToken,
@@ -24,6 +25,8 @@ router.post(
   validateRequest(addUserSchema),
   register,
 );
+
+router.get("/getUserData", authMiddleware, getUserData);
 
 router.post("/login", validateRequest(userLoginSchema), login);
 
